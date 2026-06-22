@@ -1,0 +1,376 @@
+-- Полет pamelovv + GUI Телепортов + Скорость + Бинды (Фикс под инжектор Xeno)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local rootPart = character:WaitForChild("HumanoidRootPart")
+
+local flying = false
+local speed = 50 -- Начальная скорость
+
+-- Клавиши по умолчанию
+local flyKey = Enum.KeyCode.X
+local toggleUiKey = Enum.KeyCode.V
+
+local bindingFly = false
+local bindingUi = false
+
+-- Проверенный способ выбора папки для Xeno (защита от краша скрипта)
+local ParentFolder = game:GetService("CoreGui") or player:WaitForChild("PlayerGui")
+
+-- Авто-очистка старых версий
+if ParentFolder:FindFirstChild("PamelovvXenoHud") then ParentFolder["PamelovvXenoHud"]:Destroy() end
+if ParentFolder:FindFirstChild("XenoCombinedGui") then ParentFolder["XenoCombinedGui"]:Destroy() end
+
+-- ==========================================
+-- 1. ТВОЙ НАДЁЖНЫЙ КРУПНЫЙ HUD (Сверху экрана)
+-- ==========================================
+local hudGui = Instance.new("ScreenGui")
+hudGui.Name = "PamelovvXenoHud"
+hudGui.ResetOnSpawn = false
+hudGui.Parent = ParentFolder
+
+local infoLabel = Instance.new("TextLabel")
+infoLabel.Size = UDim2.new(0, 600, 0, 40)
+infoLabel.Position = UDim2.new(0.5, -300, 0.001, 0)
+infoLabel.BackgroundTransparency = 1
+infoLabel.Font = Enum.Font.GothamBold
+infoLabel.TextSize = 22
+infoLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+infoLabel.TextStrokeTransparency = 0.2
+infoLabel.Text = "pamelovv | FPS: 00 [FLY OFF]"
+infoLabel.Parent = hudGui
+
+local lastTime = os.clock()
+local frames = 0
+RunService.RenderStepped:Connect(function()
+	frames = frames + 1
+	local now = os.clock()
+	if now - lastTime >= 0.5 then
+		local currentFps = math.floor(frames / (now - lastTime))
+		local status = flying and " [FLY ON]" or " [FLY OFF]"
+		infoLabel.Text = "pamelovv  |  FPS: " .. tostring(currentFps) .. status
+		frames = 0
+		lastTime = now
+	end
+end)
+
+-- ==========================================
+-- 2. ГЛАВНОЕ МЕНЮ (GUI)
+-- ==========================================
+local mainGui = Instance.new("ScreenGui")
+mainGui.Name = "XenoCombinedGui"
+mainGui.ResetOnSpawn = false
+mainGui.Parent = ParentFolder
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Parent = mainGui
+MainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+MainFrame.BorderSizePixel = 0
+MainFrame.Position = UDim2.new(0.1, 0, 0.2, 0)
+MainFrame.Size = UDim2.new(0, 240, 0, 460) 
+MainFrame.Active = true
+MainFrame.Draggable = true
+
+local Title = Instance.new("TextLabel")
+Title.Name = "Title"
+Title.Parent = MainFrame
+Title.BackgroundColor3 = Color3.fromRGB(40, 40, 45)
+Title.BorderSizePixel = 0
+Title.Size = UDim2.new(1, 0, 0, 40)
+Title.Font = Enum.Font.GothamBold
+Title.Text = "@pamelovv (бинды ниже)"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextSize = 14
+
+local FlyButton = Instance.new("TextButton")
+FlyButton.Name = "FlyButton"
+FlyButton.Parent = MainFrame
+FlyButton.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+FlyButton.BorderSizePixel = 0
+FlyButton.Position = UDim2.new(0, 10, 0, 50)
+FlyButton.Size = UDim2.new(1, -20, 0, 35)
+FlyButton.Font = Enum.Font.GothamBold
+FlyButton.Text = "ПОЛЕТ: ВЫКЛ [" .. flyKey.Name .. "]"
+FlyButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+FlyButton.TextSize = 12
+
+-- СКОРОСТЬ
+local SpeedLabel = Instance.new("TextLabel")
+SpeedLabel.Parent = MainFrame
+SpeedLabel.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
+SpeedLabel.BorderSizePixel = 0
+SpeedLabel.Position = UDim2.new(0, 50, 0, 95)
+SpeedLabel.Size = UDim2.new(1, -100, 0, 30)
+SpeedLabel.Font = Enum.Font.GothamBold
+SpeedLabel.Text = "СКОРОСТЬ: " .. tostring(speed)
+SpeedLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedLabel.TextSize = 12
+
+local SpeedMinus = Instance.new("TextButton")
+SpeedMinus.Parent = MainFrame
+SpeedMinus.BackgroundColor3 = Color3.fromRGB(50, 50, 55)
+SpeedMinus.BorderSizePixel = 0
+SpeedMinus.Position = UDim2.new(0, 10, 0, 95)
+SpeedMinus.Size = UDim2.new(0, 35, 0, 30)
+SpeedMinus.Font = Enum.Font.GothamBold
+SpeedMinus.Text = "-"
+SpeedMinus.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedMinus.TextSize = 16
+
+local SpeedPlus = Instance.new("TextButton")
+SpeedPlus.Parent = MainFrame
+SpeedPlus.BackgroundColor3 = Color3.fromRGB(50, 50, 55)
+SpeedPlus.BorderSizePixel = 0
+SpeedPlus.Position = UDim2.new(1, -45, 0, 95)
+SpeedPlus.Size = UDim2.new(0, 35, 0, 30)
+SpeedPlus.Font = Enum.Font.GothamBold
+SpeedPlus.Text = "+"
+SpeedPlus.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedPlus.TextSize = 16
+
+-- КНОПКА СМЕНЫ БИНДА ПОЛЕТА
+local BindFlyButton = Instance.new("TextButton")
+BindFlyButton.Parent = MainFrame
+BindFlyButton.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
+BindFlyButton.BorderSizePixel = 0
+BindFlyButton.Position = UDim2.new(0, 10, 0, 135)
+BindFlyButton.Size = UDim2.new(1, -20, 0, 25)
+BindFlyButton.Font = Enum.Font.Gotham
+BindFlyButton.Text = "БИНД ПОЛЕТА: " .. flyKey.Name
+BindFlyButton.TextColor3 = Color3.fromRGB(200, 200, 200)
+BindFlyButton.TextSize = 11
+
+-- КНОПКА СМЕНЫ БИНДА МЕНЮ
+local BindUiButton = Instance.new("TextButton")
+BindUiButton.Parent = MainFrame
+BindUiButton.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
+BindUiButton.BorderSizePixel = 0
+BindUiButton.Position = UDim2.new(0, 10, 0, 165)
+BindUiButton.Size = UDim2.new(1, -20, 0, 25)
+BindUiButton.Font = Enum.Font.Gotham
+BindUiButton.Text = "БИНД МЕНЮ: " .. toggleUiKey.Name
+BindUiButton.TextColor3 = Color3.fromRGB(200, 200, 200)
+BindUiButton.TextSize = 11
+
+-- СПИСОК ТЕЛЕПОРТОВ
+local ScrollFrame = Instance.new("ScrollingFrame")
+ScrollFrame.Parent = MainFrame
+ScrollFrame.BackgroundTransparency = 1
+ScrollFrame.BorderSizePixel = 0
+ScrollFrame.Position = UDim2.new(0, 10, 0, 200)
+ScrollFrame.Size = UDim2.new(1, -20, 1, -210)
+ScrollFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+ScrollFrame.ScrollBarThickness = 4
+ScrollFrame.ScrollBarImageColor3 = Color3.fromRGB(100, 100, 100)
+
+local UIListLayout = Instance.new("UIListLayout")
+UIListLayout.Parent = ScrollFrame
+UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+UIListLayout.Padding = UDim.new(0, 6)
+
+-- ==========================================
+-- ЛОГИКА КНОПОК И ВИЗУАЛА
+-- ==========================================
+local function updateFlyButtonVisual()
+	if flying then
+		FlyButton.BackgroundColor3 = Color3.fromRGB(50, 150, 50)
+		FlyButton.Text = "ПОЛЕТ: ВКЛ [" .. flyKey.Name .. "]"
+	else
+		FlyButton.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+		FlyButton.Text = "ПОЛЕТ: ВЫКЛ [" .. flyKey.Name .. "]"
+	end
+end
+
+local function toggleFly()
+	flying = not flying
+	updateFlyButtonVisual()
+	if not flying and rootPart then
+		rootPart.Velocity = Vector3.new(0, 0, 0)
+	end
+end
+
+FlyButton.MouseButton1Click:Connect(toggleFly)
+
+SpeedMinus.MouseButton1Click:Connect(function()
+	if speed > 10 then speed = speed - 10 SpeedLabel.Text = "СКОРОСТЬ: " .. tostring(speed) end
+end)
+SpeedPlus.MouseButton1Click:Connect(function()
+	if speed < 300 then speed = speed + 10 SpeedLabel.Text = "СКОРОСТЬ: " .. tostring(speed) end
+end)
+
+BindFlyButton.MouseButton1Click:Connect(function()
+	bindingFly = true
+	bindingUi = false
+	BindFlyButton.Text = "НАЖМИТЕ КЛАВИШУ..."
+	BindFlyButton.TextColor3 = Color3.fromRGB(255, 255, 100)
+end)
+
+BindUiButton.MouseButton1Click:Connect(function()
+	bindingUi = true
+	bindingFly = false
+	BindUiButton.Text = "НАЖМИТЕ КЛАВИШУ..."
+	BindUiButton.TextColor3 = Color3.fromRGB(255, 255, 100)
+end)
+
+-- ==========================================
+-- 3. ЛОГИКА ТВОЕГО ПОЛЕТА (CFrame)
+-- ==========================================
+RunService.RenderStepped:Connect(function(deltaTime)
+	if not flying or not rootPart or not character then return end
+	rootPart.Velocity = Vector3.new(0, 0, 0)
+	
+	local camera = workspace.CurrentCamera
+	local direction = Vector3.new(0, 0, 0)
+	
+	if UserInputService:IsKeyDown(Enum.KeyCode.W) then direction = direction + camera.CFrame.LookVector end
+	if UserInputService:IsKeyDown(Enum.KeyCode.S) then direction = direction - camera.CFrame.LookVector end
+	if UserInputService:IsKeyDown(Enum.KeyCode.A) then direction = direction - camera.CFrame.RightVector end
+	if UserInputService:IsKeyDown(Enum.KeyCode.D) then direction = direction + camera.CFrame.RightVector end
+	if UserInputService:IsKeyDown(Enum.KeyCode.Space) then direction = direction + Vector3.new(0, 1, 0) end
+	if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then direction = direction - Vector3.new(0, 1, 0) end
+	
+	if direction.Magnitude > 0 then
+		rootPart.CFrame = rootPart.CFrame + (direction.Unit * (speed * deltaTime))
+	end
+end)
+
+-- ==========================================
+-- 4. ТЕЛЕПОРТЫ К ИГРОКАМ
+-- ==========================================
+local function teleportTo(targetPlayer)
+	if targetPlayer == player then return end
+	local myChar = player.Character
+	local targetChar = targetPlayer.Character
+	if myChar and targetChar then
+		local myRoot = myChar:FindFirstChild("HumanoidRootPart")
+		local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
+		if myRoot and targetRoot then
+			myRoot.CFrame = targetRoot.CFrame + Vector3.new(0, 3, 0)
+		end
+	end
+end
+
+local function updateList()
+	for _, child in ipairs(ScrollFrame:GetChildren()) do
+		if child:IsA("TextButton") then child:Destroy() end
+	end
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= player then
+			local Button = Instance.new("TextButton")
+			Button.Name = p.Name
+			Button.Parent = ScrollFrame
+			Button.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
+			Button.BorderSizePixel = 0
+			Button.Size = UDim2.new(1, 0, 0, 32)
+			Button.Font = Enum.Font.Gotham
+			Button.Text = p.DisplayName .. " (@" .. p.Name .. ")"
+			Button.TextColor3 = Color3.fromRGB(220, 220, 220)
+			Button.TextSize = 12
+			Button.TextXAlignment = Enum.TextXAlignment.Left
+			
+			local UIPadding = Instance.new("UIPadding")
+			UIPadding.PaddingLeft = UDim.new(0, 10)
+			UIPadding.Parent = Button
+			
+-- ПРОДОЛЖЕНИЕ ТВОЕГО КОДА (Вставь это на GitHub сразу после строки с LookVector)
+	if UserInputService:IsKeyDown(Enum.KeyCode.D) then direction = direction + camera.CFrame.RightVector end
+	if UserInputService:IsKeyDown(Enum.KeyCode.Space) then direction = direction + Vector3.new(0, 1, 0) end
+	if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then direction = direction - Vector3.new(0, 1, 0) end
+	
+	if direction.Magnitude > 0 then
+		rootPart.CFrame = rootPart.CFrame + (direction.Unit * (speed * deltaTime))
+	end
+end)
+
+-- ==========================================
+-- 4. ТЕЛЕПОРТЫ К ИГРОКАМ
+-- ==========================================
+local function teleportTo(targetPlayer)
+	if targetPlayer == player then return end
+	local myChar = player.Character
+	local targetChar = targetPlayer.Character
+	if myChar and targetChar then
+		local myRoot = myChar:FindFirstChild("HumanoidRootPart")
+		local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
+		if myRoot and targetRoot then
+			myRoot.CFrame = targetRoot.CFrame + Vector3.new(0, 3, 0)
+		end
+	end
+end
+
+local function updateList()
+	for _, child in ipairs(ScrollFrame:GetChildren()) do
+		if child:IsA("TextButton") then child:Destroy() end
+	end
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= player then
+			local Button = Instance.new("TextButton")
+			Button.Name = p.Name
+			Button.Parent = ScrollFrame
+			Button.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
+			Button.BorderSizePixel = 0
+			Button.Size = UDim2.new(1, 0, 0, 32)
+			Button.Font = Enum.Font.Gotham
+			Button.Text = p.DisplayName .. " (@" .. p.Name .. ")"
+			Button.TextColor3 = Color3.fromRGB(220, 220, 220)
+			Button.TextSize = 12
+			Button.TextXAlignment = Enum.TextXAlignment.Left
+			
+			local UIPadding = Instance.new("UIPadding")
+			UIPadding.PaddingLeft = UDim.new(0, 10)
+			UIPadding.Parent = Button
+			
+			Button.MouseEnter:Connect(function() Button.BackgroundColor3 = Color3.fromRGB(55, 55, 60) end)
+			Button.MouseLeave:Connect(function() Button.BackgroundColor3 = Color3.fromRGB(35, 35, 40) end)
+			Button.MouseButton1Click:Connect(function() teleportTo(p) end)
+		end
+	end
+	ScrollFrame.CanvasSize = UDim2.new(0, 0, 0, UIListLayout.AbsoluteContentSize.Y)
+end
+
+Players.PlayerAdded:Connect(updateList)
+Players.PlayerRemoving:Connect(updateList)
+updateList()
+
+-- ==========================================
+-- 5. ОБРАБОТКА НАЖАТИЯ И СМЕНЫ БИНДОВ
+-- ==========================================
+UserInputService.InputBegan:Connect(function(input, chatProcessed)
+	if chatProcessed then return end
+	
+	if bindingFly and input.UserInputType == Enum.UserInputType.Keyboard then
+		flyKey = input.KeyCode
+		bindingFly = false
+		BindFlyButton.Text = "БИНД ПОЛЕТА: " .. flyKey.Name
+		BindFlyButton.TextColor3 = Color3.fromRGB(200, 200, 200)
+		updateFlyButtonVisual()
+		return
+	end
+	
+	if bindingUi and input.UserInputType == Enum.UserInputType.Keyboard then
+		toggleUiKey = input.KeyCode
+		bindingUi = false
+		BindUiButton.Text = "БИНД МЕНЮ: " .. toggleUiKey.Name
+		BindUiButton.TextColor3 = Color3.fromRGB(200, 200, 200)
+		return
+	end
+	
+	if input.KeyCode == flyKey then
+		toggleFly()
+	elseif input.KeyCode == toggleUiKey then
+		MainFrame.Visible = not MainFrame.Visible
+	end
+end)
+
+player.CharacterAdded:Connect(function(newCharacter)
+	flying = false
+	character = newCharacter
+	rootPart = character:WaitForChild("HumanoidRootPart")
+	updateFlyButtonVisual()
+	task.wait(1)
+	updateList()
+end)
